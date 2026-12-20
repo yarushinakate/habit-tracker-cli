@@ -1,4 +1,4 @@
-"""Красное новогоднее окно со снеговиками, снежинками и мотивацией."""
+"""Красный новогодний трекер привычек: снеговики, снежинки и отсчёт до Нового года."""
 from __future__ import annotations
 
 import json
@@ -19,28 +19,24 @@ from src.habit_tracker import (
 )
 
 DATA_PATH = Path("data/habits.json")
-
-# Шрифт «другой» — мультяшный и зимний
 FONT_FAMILY = "Comic Sans MS"
 
-# Красная новогодняя палитра
 COLORS = {
-    "bg": "#FFF5F5",           # снежно-кремовый фон с красным отливом
-    "banner": "#FEE2E2",       # фон зимней шапки
-    "card": "#FFFFFF",         # белые карточки
-    "row": "#FFF8F8",          # строки
-    "row_selected": "#FEE2E2", # выбранная привычка
-    "border": "#F87171",       # красная рамка
-    "primary": "#DC2626",      # праздничный красный
+    "bg": "#FFF5F5",
+    "banner": "#FEE2E2",
+    "card": "#FFFFFF",
+    "row": "#FFF8F8",
+    "row_selected": "#FEE2E2",
+    "border": "#F87171",
+    "primary": "#DC2626",
     "primary_hover": "#B91C1C",
-    "soft": "#FEE2E2",         # мягкая красно-розовая кнопка
+    "soft": "#FEE2E2",
     "soft_hover": "#FECACA",
-    "danger": "#991B1B",       # тёмно-красная кнопка удаления
+    "danger": "#991B1B",
     "danger_hover": "#7F1D1D",
-    "text": "#7F1D1D",         # тёмно-бордовый текст
-    "muted": "#9B5C5C",        # приглушённый текст
-    "gold": "#D97706",         # золотые акценты
-    "snow": "#FFFFFF",
+    "text": "#7F1D1D",
+    "muted": "#9B5C5C",
+    "gold": "#D97706",
 }
 
 MOTIVATION_PHRASES = [
@@ -50,11 +46,20 @@ MOTIVATION_PHRASES = [
     "🧣 Укутайся в плед, улыбнись и отметь ещё одну победу!",
     "🌟 Серия из маленьких дел превращается в большую магию. Не разрывай цепочку!",
     "🍫 Горячий какао, красная шапка и +1 привычка — идеальный зимний вечер.",
-    "🎄 Новый год — это не только 31 декабря, это каждый день заботы о себе.",
+    "🎄 Новый год всё ближе — успей накопить побольше снежных побед!",
     "🔔 Звенит не только колокольчик, но и твой прогресс! +1 в копилку!",
     "💖 Твоя дисциплина — это форма любви к себе. Обнимаю!",
     "☃️ Если сегодня не идеально — ничего страшного. Снег тоже падает тихо.",
 ]
+
+
+def days_until_new_year() -> int:
+    """Сколько дней осталось до 31 декабря (или следующего Нового года)."""
+    today = date.today()
+    target = date(today.year, 12, 31)
+    if today > target:
+        target = date(today.year + 1, 12, 31)
+    return max(0, (target - today).days)
 
 
 class HabitApp(ctk.CTk):
@@ -62,9 +67,9 @@ class HabitApp(ctk.CTk):
         super().__init__()
         ctk.set_appearance_mode("light")
 
-        self.title("⛄🎄 Красный новогодний трекер привычек 🎅✨")
-        self.geometry("1120x780")
-        self.minsize(1000, 680)
+        self.title("⛄🎄 Новогодний трекер привычек 🎅✨")
+        self.geometry("1140x800")
+        self.minsize(1020, 700)
         self.configure(fg_color=COLORS["bg"])
 
         self.habits: list[Habit] = []
@@ -73,10 +78,11 @@ class HabitApp(ctk.CTk):
         self.selected_name: str | None = None
 
         self._phrase_index = random.randrange(len(MOTIVATION_PHRASES))
-        self._snow_items: list[tuple[int, float]] = []
+        self._snow_items: list[tuple[int, float, float]] = []
+        self._snowmen: list[tuple[int, float]] = []
 
         self._build_ui()
-        self._start_snow_banner()
+        self._start_bottom_animation()
         self._rotate_phrase()
         self._load_default()
 
@@ -120,155 +126,45 @@ class HabitApp(ctk.CTk):
             cursor="hand2",
         )
 
-    # ---------- Зимняя шапка: снеговики и падающие снежинки ----------
-    def _start_snow_banner(self) -> None:
-        self.banner = tk.Canvas(
+    # ---------- Интерфейс (сначала резервируем место снизу!) ----------
+    def _build_ui(self) -> None:
+        # 1. СНАЧАЛА создаём и пакуем нижнюю анимационную сцену,
+        # чтобы её никогда не обрезало краем окна.
+        self.bottom_canvas = tk.Canvas(
             self,
-            height=86,
+            height=95,
             bg=COLORS["banner"],
-            highlightthickness=0,
+            highlightthickness=2,
+            highlightbackground=COLORS["border"],
             bd=0,
         )
-        self.banner.pack(fill="x", padx=22, pady=(10, 6))
+        self.bottom_canvas.pack(side="bottom", fill="x")
 
-        # Нарисуем двух снеговиков: слева и справа
-        self._draw_snowman(self.banner, 55, 58, scale=1.0)
-        self._draw_snowman(self.banner, 150, 66, scale=0.75)
-
-        # Снежинки, которые падают
-        for _ in range(26):
-            x = random.randint(180, 1050)
-            y = random.randint(4, 78)
-            speed = random.uniform(0.4, 1.5)
-            item = self.banner.create_text(
-                x,
-                y,
-                text=random.choice(["❄", "❅", "❆", "✦", "•", "⛄"]),
-                fill=random.choice(["#DC2626", "#F87171", "#FCA5A5", "#FFFFFF", "#D97706"]),
-                font=(FONT_FAMILY, random.choice([10, 12, 14]), "bold"),
-            )
-            self._snow_items.append((item, speed))
-
-        self._animate_snow_banner()
-
-    def _draw_snowman(self, canvas: tk.Canvas, cx: int, bottom_y: int, scale: float = 1.0) -> None:
-        """Рисует милого снеговика на Canvas."""
-        # Тени/основание
-        r1 = int(22 * scale)
-        r2 = int(17 * scale)
-        r3 = int(13 * scale)
-
-        # Нижний ком
-        canvas.create_oval(
-            cx - r1, bottom_y - 2 * r1, cx + r1, bottom_y,
-            fill="#FFFFFF", outline="#9CA3AF", width=2
+        # 2. Строка статуса — прямо над нижней сценой
+        self.status_var = tk.StringVar(
+            value=f"⛄ До Нового года осталось {days_until_new_year()} дней! Всё сохраняется автоматически 💾"
         )
-        # Средний ком
-        mid_y = bottom_y - 2 * r1 - r2 + 6
-        canvas.create_oval(
-            cx - r2, mid_y - r2, cx + r2, mid_y + r2,
-            fill="#FFFFFF", outline="#9CA3AF", width=2
-        )
-        # Голова
-        head_y = mid_y - r2 - r3 + 4
-        canvas.create_oval(
-            cx - r3, head_y - r3, cx + r3, head_y + r3,
-            fill="#FFFFFF", outline="#9CA3AF", width=2
-        )
+        status_box = ctk.CTkFrame(self, fg_color=COLORS["soft"], corner_radius=14, height=32)
+        status_box.pack(side="bottom", fill="x", padx=22, pady=(4, 6))
+        ctk.CTkLabel(
+            status_box,
+            textvariable=self.status_var,
+            text_color=COLORS["text"],
+            font=self._font(11),
+        ).pack(side="left", padx=16, pady=4)
 
-        # Красная шапка-ведро
-        hat_top = head_y - r3 - int(14 * scale)
-        canvas.create_rectangle(
-            cx - int(11 * scale), hat_top,
-            cx + int(11 * scale), head_y - r3 + 3,
-            fill=COLORS["primary"], outline="#991B1B", width=2
-        )
-        canvas.create_line(
-            cx - int(15 * scale), head_y - r3 + 3,
-            cx + int(15 * scale), head_y - r3 + 3,
-            fill="#991B1B", width=3
-        )
-
-        # Глазки-уголёчки
-        canvas.create_oval(cx - 5, head_y - 4, cx - 2, head_y - 1, fill="#111827", outline="")
-        canvas.create_oval(cx + 2, head_y - 4, cx + 5, head_y - 1, fill="#111827", outline="")
-
-        # Морковка-нос
-        canvas.create_polygon(
-            cx, head_y + 1,
-            cx + int(12 * scale), head_y + 4,
-            cx, head_y + 6,
-            fill="#F97316", outline="#C2410C"
-        )
-
-        # Красный шарфик
-        canvas.create_line(
-            cx - r3 + 2, head_y + r3 - 2,
-            cx + r3 - 2, head_y + r3 - 2,
-            fill=COLORS["primary"], width=int(5 * scale)
-        )
-        canvas.create_line(
-            cx + int(6 * scale), head_y + r3,
-            cx + int(12 * scale), head_y + r3 + int(14 * scale),
-            fill=COLORS["primary"], width=int(4 * scale)
-        )
-
-        # Пуговки
-        for i in (-6, 4):
-            canvas.create_oval(
-                cx - 2, mid_y + i,
-                cx + 2, mid_y + i + 4,
-                fill="#111827", outline=""
-            )
-
-    def _animate_snow_banner(self) -> None:
-        try:
-            width = max(self.banner.winfo_width(), 1050)
-            for item, speed in self._snow_items:
-                self.banner.move(item, -speed, 0)
-                pos = self.banner.coords(item)
-                if pos and pos[0] < 160:
-                    self.banner.coords(item, width + random.randint(0, 40), random.randint(4, 78))
-            self.after(110, self._animate_snow_banner)
-        except tk.TclError:
-            pass
-
-    # ---------- Мотивационные фразы ----------
-    def _rotate_phrase(self) -> None:
-        phrase = MOTIVATION_PHRASES[self._phrase_index % len(MOTIVATION_PHRASES)]
-        self._phrase_index += 1
-        if hasattr(self, "motivation_label"):
-            self.motivation_label.configure(text=phrase)
-        self.after(4500, self._rotate_phrase)
-
-    def _next_phrase_click(self) -> None:
-        phrase = MOTIVATION_PHRASES[self._phrase_index % len(MOTIVATION_PHRASES)]
-        self._phrase_index += 1
-        self.motivation_label.configure(text=phrase)
-
-    def _show_celebration_phrase(self, habit_name: str) -> None:
-        phrases = [
-            f"⛄ Снеговик радуется! «{habit_name}» выполнена! ❄️",
-            f"🎅 «{habit_name}» в копилке! Дед Мороз гордится тобой! 🎁",
-            f"🔔 +1 к новогодней магии: «{habit_name}» — ты супер! ✨",
-            f"🥳 Ура! «{habit_name}» отмечена! Сияешь ярче гирлянды! 🌟",
-        ]
-        self.motivation_label.configure(text=random.choice(phrases))
-
-    # ---------- Интерфейс ----------
-    def _build_ui(self) -> None:
-        # Заголовок под баннером
+        # 3. Верхняя шапка
         header = ctk.CTkFrame(self, fg_color="transparent")
-        header.pack(fill="x", padx=22, pady=(0, 6))
+        header.pack(fill="x", padx=22, pady=(10, 4))
 
         title_box = ctk.CTkFrame(header, fg_color="transparent")
         title_box.pack(side="left")
 
         ctk.CTkLabel(
             title_box,
-            text="⛄🎄 Новый год близко, Вы готовы? 🎅✨",
+            text="⛄🎄 Новогодний трекер привычек 🎅✨",
             text_color=COLORS["text"],
-            font=self._font(22, bold=True),
+            font=self._font(23, bold=True),
         ).pack(anchor="w")
 
         ctk.CTkLabel(
@@ -286,11 +182,11 @@ class HabitApp(ctk.CTk):
         )
         self.file_label.pack(side="right")
 
-        # Карточка мотивации
+        # Карточка с мотивацией
         mood_card = self._make_card(self, corner_radius=20)
-        mood_card.pack(fill="x", padx=22, pady=(4, 10))
+        mood_card.pack(fill="x", padx=22, pady=(4, 8))
         mood_inner = ctk.CTkFrame(mood_card, fg_color="transparent")
-        mood_inner.pack(fill="x", padx=16, pady=10)
+        mood_inner.pack(fill="x", padx=16, pady=8)
 
         self.motivation_label = ctk.CTkLabel(
             mood_inner,
@@ -299,7 +195,7 @@ class HabitApp(ctk.CTk):
             font=self._font(13, bold=True),
             anchor="w",
             justify="left",
-            wraplength=760,
+            wraplength=780,
         )
         self.motivation_label.pack(side="left", fill="x", expand=True)
 
@@ -311,20 +207,20 @@ class HabitApp(ctk.CTk):
             height=34,
         ).pack(side="right", padx=(10, 0))
 
-        # Карточки статистики
+        # 4. Карточки статистики (вместо цели — отсчёт до Нового года)
         stats_frame = ctk.CTkFrame(self, fg_color="transparent")
         stats_frame.pack(fill="x", padx=22, pady=(0, 10))
         for i in range(4):
             stats_frame.grid_columnconfigure(i, weight=1)
 
         self.stat_total = self._make_stat_card(stats_frame, 0, "🎁 Всего привычек")
-        self.stat_avg = self._make_stat_card(stats_frame, 1, "⭐ Средняя цель/нед")
+        self.stat_ny = self._make_stat_card(stats_frame, 1, "🎄 До Нового года, дн")
         self.stat_best = self._make_stat_card(stats_frame, 2, "🔥 Лучшая серия, дн")
         self.stat_dates = self._make_stat_card(stats_frame, 3, "❄️ Всего отметок")
 
-        # Основная область
+        # 5. Центральная область
         main = ctk.CTkFrame(self, fg_color="transparent")
-        main.pack(fill="both", expand=True, padx=22, pady=(0, 8))
+        main.pack(fill="both", expand=True, padx=22, pady=(0, 6))
         main.grid_columnconfigure(0, weight=0)
         main.grid_columnconfigure(1, weight=1)
         main.grid_rowconfigure(0, weight=1)
@@ -333,17 +229,24 @@ class HabitApp(ctk.CTk):
         left.grid(row=0, column=0, sticky="nsew", padx=(0, 16))
         left.grid_propagate(False)
 
-        # Новая привычка
+        # --- Карточка «Новая привычка» (без цели в неделю) ---
         card_add = self._make_card(left)
-        card_add.pack(fill="x", pady=(0, 12))
+        card_add.pack(fill="x", pady=(0, 10))
         inner_add = ctk.CTkFrame(card_add, fg_color="transparent")
-        inner_add.pack(fill="x", padx=18, pady=14)
+        inner_add.pack(fill="x", padx=18, pady=12)
 
         ctk.CTkLabel(
             inner_add,
             text="⛄ Новая привычка",
             text_color=COLORS["text"],
             font=self._font(15, bold=True),
+        ).pack(anchor="w", pady=(0, 6))
+
+        ctk.CTkLabel(
+            inner_add,
+            text=f"🎄 До Нового года: {days_until_new_year()} дн. — успей всё!",
+            text_color=COLORS["primary"],
+            font=self._font(11, bold=True),
         ).pack(anchor="w", pady=(0, 8))
 
         ctk.CTkLabel(inner_add, text="Название", text_color=COLORS["muted"], font=self._font(11)).pack(anchor="w")
@@ -376,30 +279,15 @@ class HabitApp(ctk.CTk):
             font=self._font(12),
         )
         self.combo_cat.set("новогодний вайб")
-        self.combo_cat.pack(fill="x", pady=(3, 8))
-
-        ctk.CTkLabel(inner_add, text="Цель раз в неделю", text_color=COLORS["muted"], font=self._font(11)).pack(anchor="w")
-        self.seg_goal = ctk.CTkSegmentedButton(
-            inner_add,
-            values=["1", "2", "3", "4", "5", "6", "7"],
-            selected_color=COLORS["primary"],
-            selected_hover_color=COLORS["primary_hover"],
-            unselected_color=COLORS["row"],
-            unselected_hover_color=COLORS["soft"],
-            text_color=COLORS["text"],
-            font=self._font(11),
-            corner_radius=14,
-        )
-        self.seg_goal.set("5")
-        self.seg_goal.pack(fill="x", pady=(3, 12))
+        self.combo_cat.pack(fill="x", pady=(3, 12))
 
         self._make_button(inner_add, "➕ Добавить привычку ✨", self.add_habit, kind="primary", height=38).pack(fill="x")
 
-        # Отметить выполнение
+        # --- Карточка «Отметить выполнение» ---
         card_mark = self._make_card(left)
         card_mark.pack(fill="x")
         inner_mark = ctk.CTkFrame(card_mark, fg_color="transparent")
-        inner_mark.pack(fill="x", padx=18, pady=14)
+        inner_mark.pack(fill="x", padx=18, pady=12)
 
         ctk.CTkLabel(
             inner_mark,
@@ -413,7 +301,7 @@ class HabitApp(ctk.CTk):
             text="Нажми на привычку в списке справа 👉",
             text_color=COLORS["muted"],
             font=self._font(11),
-        ).pack(anchor="w", pady=(0, 8))
+        ).pack(anchor="w", pady=(0, 6))
 
         ctk.CTkLabel(inner_mark, text="Дата (ГГГГ-ММ-ДД)", text_color=COLORS["muted"], font=self._font(11)).pack(anchor="w")
         self.entry_date = ctk.CTkEntry(
@@ -426,7 +314,7 @@ class HabitApp(ctk.CTk):
             font=self._font(12),
         )
         self.entry_date.insert(0, date.today().isoformat())
-        self.entry_date.pack(fill="x", pady=(3, 10))
+        self.entry_date.pack(fill="x", pady=(3, 8))
 
         btn_row = ctk.CTkFrame(inner_mark, fg_color="transparent")
         btn_row.pack(fill="x")
@@ -441,19 +329,19 @@ class HabitApp(ctk.CTk):
         )
 
         self._make_button(inner_mark, "🗑️ Удалить выбранную", self.delete_selected, kind="danger").pack(
-            fill="x", pady=(10, 0)
+            fill="x", pady=(8, 0)
         )
 
-        # Правая часть
+        # 6. Правая часть (фильтр + список)
         right = ctk.CTkFrame(main, fg_color="transparent")
         right.grid(row=0, column=1, sticky="nsew")
         right.grid_rowconfigure(1, weight=1)
         right.grid_columnconfigure(0, weight=1)
 
         filter_card = self._make_card(right, corner_radius=20)
-        filter_card.grid(row=0, column=0, sticky="ew", pady=(0, 12))
+        filter_card.grid(row=0, column=0, sticky="ew", pady=(0, 10))
         pad_f = ctk.CTkFrame(filter_card, fg_color="transparent")
-        pad_f.pack(fill="x", padx=16, pady=10)
+        pad_f.pack(fill="x", padx=16, pady=8)
 
         ctk.CTkLabel(pad_f, text="🔍 Категория:", text_color=COLORS["text"], font=self._font(12)).pack(side="left")
         self.filter_cat = ctk.CTkComboBox(
@@ -498,16 +386,6 @@ class HabitApp(ctk.CTk):
         self.list_frame.grid(row=1, column=0, sticky="nsew")
         self.list_frame.grid_columnconfigure(0, weight=1)
 
-        self.status_var = tk.StringVar(value="⛄ Готово! Всё сохраняется автоматически 💾")
-        status_box = ctk.CTkFrame(self, fg_color=COLORS["soft"], corner_radius=16, height=34)
-        status_box.pack(fill="x", padx=22, pady=(0, 12))
-        ctk.CTkLabel(
-            status_box,
-            textvariable=self.status_var,
-            text_color=COLORS["text"],
-            font=self._font(11),
-        ).pack(side="left", padx=16, pady=6)
-
     def _make_stat_card(self, parent, col: int, caption: str) -> ctk.CTkLabel:
         card = self._make_card(parent, corner_radius=18)
         card.grid(row=0, column=col, sticky="ew", padx=(0 if col == 0 else 10, 0))
@@ -517,6 +395,94 @@ class HabitApp(ctk.CTk):
         val.pack(anchor="w")
         ctk.CTkLabel(inner, text=caption, text_color=COLORS["muted"], font=self._font(11)).pack(anchor="w")
         return val
+
+    # ---------- Анимация внизу: снежинки, снеговики и сугробы ----------
+    def _start_bottom_animation(self) -> None:
+        # Снежные сугробы вдоль нижнего края
+        self.bottom_canvas.create_oval(-60, 68, 280, 140, fill="#FFFFFF", outline="#FCA5A5", width=2)
+        self.bottom_canvas.create_oval(240, 74, 560, 140, fill="#FFFFFF", outline="#FCA5A5", width=2)
+        self.bottom_canvas.create_oval(520, 66, 860, 140, fill="#FFFFFF", outline="#FCA5A5", width=2)
+        self.bottom_canvas.create_oval(820, 72, 1200, 140, fill="#FFFFFF", outline="#FCA5A5", width=2)
+
+        # Надпись-отсчёт в сцене
+        self.bottom_canvas.create_text(
+            560, 26,
+            text=f"🎄 До Нового года осталось {days_until_new_year()} дней! ⛄ Успей отметить привычки! ❄️",
+            fill=COLORS["text"],
+            font=(FONT_FAMILY, 14, "bold"),
+            tags=("countdown",),
+        )
+
+        # Снежинки
+        for _ in range(36):
+            x = random.randint(0, 1120)
+            y = random.randint(4, 85)
+            speed_x = random.uniform(-0.6, -0.2)
+            speed_y = random.uniform(0.2, 0.8)
+            item = self.bottom_canvas.create_text(
+                x, y,
+                text=random.choice(["❄", "❅", "❆", "✦", "•"]),
+                fill=random.choice(["#DC2626", "#F87171", "#FCA5A5", "#FFFFFF", "#D97706"]),
+                font=(FONT_FAMILY, random.choice([10, 12, 14]), "bold"),
+            )
+            self._snow_items.append((item, speed_x, speed_y))
+
+        # Снеговики, которые едут по снегу
+        for x_start, speed in [(1100, 1.4), (600, 1.0), (250, 0.7)]:
+            item = self.bottom_canvas.create_text(
+                x_start, 64,
+                text="⛄",
+                fill=COLORS["text"],
+                font=(FONT_FAMILY, 26, "bold"),
+            )
+            self._snowmen.append((item, speed))
+
+        self._animate_bottom()
+
+    def _animate_bottom(self) -> None:
+        try:
+            width = max(self.bottom_canvas.winfo_width(), 1000)
+            # Снежинки
+            for item, sx, sy in self._snow_items:
+                self.bottom_canvas.move(item, sx, sy)
+                x, y = self.bottom_canvas.coords(item)
+                if y > 88 or x < -15:
+                    self.bottom_canvas.coords(
+                        item,
+                        random.randint(max(0, int(width) - 80), int(width) + 20),
+                        random.randint(-5, 20),
+                    )
+            # Снеговики едут справа налево
+            for item, speed in self._snowmen:
+                self.bottom_canvas.move(item, -speed, 0)
+                x, y = self.bottom_canvas.coords(item)
+                if x < -30:
+                    self.bottom_canvas.coords(item, width + random.randint(10, 120), 64)
+            self.after(60, self._animate_bottom)
+        except tk.TclError:
+            pass
+
+    # ---------- Мотивационные фразы ----------
+    def _rotate_phrase(self) -> None:
+        phrase = MOTIVATION_PHRASES[self._phrase_index % len(MOTIVATION_PHRASES)]
+        self._phrase_index += 1
+        if hasattr(self, "motivation_label"):
+            self.motivation_label.configure(text=phrase)
+        self.after(4500, self._rotate_phrase)
+
+    def _next_phrase_click(self) -> None:
+        phrase = MOTIVATION_PHRASES[self._phrase_index % len(MOTIVATION_PHRASES)]
+        self._phrase_index += 1
+        self.motivation_label.configure(text=phrase)
+
+    def _show_celebration_phrase(self, habit_name: str) -> None:
+        phrases = [
+            f"⛄ Снеговик радуется! «{habit_name}» выполнена! ❄️",
+            f"🎅 «{habit_name}» в копилке! До Нового года ещё {days_until_new_year()} дн.! 🎁",
+            f"🔔 +1 к новогодней магии: «{habit_name}» — ты супер! ✨",
+            f"🥳 Ура! «{habit_name}» отмечена! Сияешь ярче гирлянды! 🌟",
+        ]
+        self.motivation_label.configure(text=random.choice(phrases))
 
     # ---------- Данные ----------
     def _load_default(self) -> None:
@@ -535,7 +501,9 @@ class HabitApp(ctk.CTk):
             self.selected_name = None
             self.file_label.configure(text=f"📁 {path}")
             self._refresh()
-            self.status_var.set(f"❄️ Загружено привычек: {len(self.habits)}")
+            self.status_var.set(
+                f"❄️ Загружено привычек: {len(self.habits)} | 🎄 До НГ: {days_until_new_year()} дн."
+            )
         except Exception as exc:
             messagebox.showerror("Ошибка загрузки", str(exc))
 
@@ -554,12 +522,12 @@ class HabitApp(ctk.CTk):
             self.filter_cat.set("Все")
 
         total = len(self.habits)
-        avg_goal = sum(h.goal_per_week for h in self.habits) / total if total else 0
+        ny_days = days_until_new_year()
         best_streak = max((h.longest_streak() for h in self.habits), default=0)
         total_dates = sum(len(h.dates) for h in self.habits)
 
         self.stat_total.configure(text=str(total))
-        self.stat_avg.configure(text=f"{avg_goal:.1f}")
+        self.stat_ny.configure(text=str(ny_days))
         self.stat_best.configure(text=str(best_streak))
         self.stat_dates.configure(text=str(total_dates))
 
@@ -582,7 +550,7 @@ class HabitApp(ctk.CTk):
         for i, w in enumerate([2, 1, 1, 1, 1]):
             header_row.grid_columnconfigure(i, weight=w)
 
-        for col, text in enumerate(["⛄ Привычка", "🏷️ Категория", "🎯 Цель", "🔥 Серия", "🎁 Отметок"]):
+        for col, text in enumerate(["⛄ Привычка", "🏷️ Категория", "🎄 До НГ", "🔥 Серия", "🎁 Отметок"]):
             ctk.CTkLabel(
                 header_row,
                 text=text,
@@ -611,7 +579,7 @@ class HabitApp(ctk.CTk):
             values = [
                 f"⛄ {h.name}",
                 h.category,
-                f"{h.goal_per_week}/нед",
+                f"{ny_days} дн.",
                 f"{h.longest_streak()} дн",
                 str(len(h.dates)),
             ]
@@ -641,13 +609,6 @@ class HabitApp(ctk.CTk):
     def add_habit(self) -> None:
         name = self.entry_name.get().strip()
         category = self.combo_cat.get().strip() or "новогодний вайб"
-        try:
-            goal = int(self.seg_goal.get())
-            if goal < 1 or goal > 7:
-                raise ValueError
-        except ValueError:
-            self.status_var.set("💡 Цель должна быть от 1 до 7 ❄️")
-            return
 
         if not name:
             self.status_var.set("💡 Введи название привычки ⛄")
@@ -657,13 +618,20 @@ class HabitApp(ctk.CTk):
             self.status_var.set("💡 Такая привычка уже есть 🎁")
             return
 
-        self.habits.append(Habit(name=name, category=category, goal_per_week=goal, dates=[]))
+        # Автоматически подставляем goal_per_week (1..7), чтобы не спрашивать пользователя
+        auto_goal = max(1, min(7, days_until_new_year() or 7))
+
+        self.habits.append(
+            Habit(name=name, category=category, goal_per_week=auto_goal, dates=[])
+        )
         self.tracker = HabitTracker(self.habits)
         self.filtered_tracker = None
         self._save()
         self.entry_name.delete(0, "end")
         self._refresh(select_name=name)
-        self.status_var.set(f"🌷 Добавлена привычка «{name}» ✨")
+        self.status_var.set(
+            f"🌷 Добавлена привычка «{name}» | 🎄 До НГ: {days_until_new_year()} дн.!"
+        )
         self._next_phrase_click()
 
     def _find_selected_habit(self) -> Habit | None:
@@ -693,7 +661,9 @@ class HabitApp(ctk.CTk):
         habit.dates.sort()
         self._save()
         self._refresh(select_name=habit.name)
-        self.status_var.set(f"💖 Отмечено {date_str}: «{habit.name}» ✅")
+        self.status_var.set(
+            f"💖 Отмечено {date_str}: «{habit.name}» ✅ | До НГ: {days_until_new_year()} дн.!"
+        )
         self._show_celebration_phrase(habit.name)
 
     def mark_today(self) -> None:

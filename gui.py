@@ -68,7 +68,7 @@ class HabitApp(ctk.CTk):
         ctk.set_appearance_mode("light")
 
         self.title("⛄🎄 Новогодний трекер привычек 🎅✨")
-        self.geometry("1140x800")
+        self.geometry("1200x860")
         self.minsize(1020, 700)
         self.configure(fg_color=COLORS["bg"])
 
@@ -132,7 +132,7 @@ class HabitApp(ctk.CTk):
         # чтобы её никогда не обрезало краем окна.
         self.bottom_canvas = tk.Canvas(
             self,
-            height=95,
+            height=68,
             bg=COLORS["banner"],
             highlightthickness=2,
             highlightbackground=COLORS["border"],
@@ -547,7 +547,7 @@ class HabitApp(ctk.CTk):
 
         header_row = ctk.CTkFrame(self.list_frame, fg_color="transparent", height=28)
         header_row.pack(fill="x", padx=10, pady=(4, 6))
-        for i, w in enumerate([2, 1, 1, 1, 1]):
+        for i, w in enumerate([3, 2, 1, 1, 1]):
             header_row.grid_columnconfigure(i, weight=w)
 
         for col, text in enumerate(["⛄ Привычка", "🏷️ Категория", "🎄 До НГ", "🔥 Серия", "🎁 Отметок"]):
